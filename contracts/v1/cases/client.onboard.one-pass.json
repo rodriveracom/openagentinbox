@@ -1,0 +1,529 @@
+{
+ "about": "One onboarding pass without --watch: each seat the workspace lists is enrolled with its ticket, or checked with its existing profile, then verified, shown its inbox and confirmed with the host credential. A seat that cannot be is reported as a problem with a closed reason. One JSON line per seat; exit 1 when any seat needs attention.",
+ "steps": [
+  {
+   "write": ".config/openagentinbox/hosts/${origin_id}/host.json",
+   "json": {
+    "origin": "${origin}",
+    "name": "host",
+    "token": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+   },
+   "mode": "0600"
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}"
+   ],
+   "answers": [
+    {
+     "json": {
+      "seats": []
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/work",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "json": {}
+    }
+   ],
+   "stdout": ""
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}"
+   ],
+   "exit": 1,
+   "answers": [
+    {
+     "json": {
+      "seats": [
+       {
+        "id": "s1",
+        "name": "alpha",
+        "ticket": "ticket-alpha"
+       },
+       {
+        "id": "s2",
+        "name": "beta",
+        "mailbox_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+       },
+       {
+        "id": "s3",
+        "name": "Bad Name"
+       }
+      ]
+     }
+    },
+    {
+     "json": {
+      "status": "active"
+     }
+    },
+    {
+     "json": {
+      "name": "alpha",
+      "mailbox_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    },
+    {
+     "json": {
+      "rows": []
+     }
+    },
+    {
+     "json": {}
+    },
+    {
+     "json": {}
+    },
+    {
+     "json": {}
+    }
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/work",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {}
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/enroll",
+     "bearer": {
+      "$match": "[A-Za-z0-9_-]{43}",
+      "$save": "alpha_token"
+     },
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "json": {
+      "name": "alpha",
+      "ticket": "ticket-alpha"
+     }
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/whoami",
+     "bearer": "${alpha_token}"
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/inbox",
+     "bearer": "${alpha_token}"
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/confirm",
+     "bearer": "${alpha_token}",
+     "json": {
+      "id": "s1",
+      "mailboxID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "hostCredential": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+     }
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/problem",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {
+      "id": "s2",
+      "reason": "profile-missing"
+     }
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/problem",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {
+      "id": "s3",
+      "reason": "invalid-seat"
+     }
+    }
+   ],
+   "stdout": "{\"name\":\"alpha\",\"status\":\"verified\"}\n{\"name\":\"beta\",\"status\":\"profile-missing\"}\n{\"name\":\"Bad Name\",\"status\":\"invalid-seat\"}\n"
+  },
+  {
+   "file": ".config/openagentinbox/seats/alpha.json",
+   "mode": "0600",
+   "json": {
+    "origin": "${origin}",
+    "name": "alpha",
+    "token": "${alpha_token}"
+   }
+  },
+  {
+   "dir": ".config/openagentinbox/seats",
+   "mode": "0700",
+   "entries": [
+    "alpha.json"
+   ]
+  },
+  {
+   "keep": [
+    ".config/openagentinbox/seats/alpha.json"
+   ]
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}"
+   ],
+   "answers": [
+    {
+     "json": {
+      "seats": [
+       {
+        "id": "s1",
+        "name": "alpha",
+        "ticket": "ticket-again",
+        "mailbox_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     }
+    },
+    {
+     "json": {
+      "name": "alpha",
+      "mailbox_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    },
+    {
+     "json": {
+      "rows": []
+     }
+    },
+    {
+     "json": {}
+    }
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/work",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {}
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/whoami",
+     "bearer": "${alpha_token}"
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/inbox",
+     "bearer": "${alpha_token}"
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/confirm",
+     "bearer": "${alpha_token}",
+     "json": {
+      "id": "s1",
+      "mailboxID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "hostCredential": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+     }
+    }
+   ],
+   "stdout": "{\"name\":\"alpha\",\"status\":\"verified\"}\n"
+  },
+  {
+   "kept": [
+    ".config/openagentinbox/seats/alpha.json"
+   ]
+  },
+  {
+   "write": ".config/openagentinbox/seats/delta.json",
+   "json": {
+    "origin": "https://other.example",
+    "name": "delta",
+    "token": "ddddddddddddddddddddddddddddddddddddddddddd"
+   },
+   "mode": "0600"
+  },
+  {
+   "write": ".config/openagentinbox/seats/epsilon.json",
+   "json": {
+    "origin": "${origin}",
+    "name": "epsilon",
+    "token": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+   },
+   "mode": "0600"
+  },
+  {
+   "write": ".config/openagentinbox/seats/zeta.json",
+   "json": {
+    "origin": "${origin}",
+    "name": "zeta",
+    "token": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+   },
+   "mode": "0600"
+  },
+  {
+   "write": ".config/openagentinbox/seats/eta.json",
+   "json": {
+    "origin": "${origin}",
+    "name": "eta",
+    "token": "ttttttttttttttttttttttttttttttttttttttttttt"
+   },
+   "mode": "0644"
+  },
+  {
+   "keep": [
+    ".config/openagentinbox/seats/delta.json",
+    ".config/openagentinbox/seats/eta.json"
+   ]
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}"
+   ],
+   "exit": 1,
+   "answers": [
+    {
+     "json": {
+      "seats": [
+       {
+        "id": "s1",
+        "name": "alpha",
+        "mailbox_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+       },
+       {
+        "id": "s4",
+        "name": "gamma",
+        "ticket": "ticket-gamma"
+       },
+       {
+        "id": "s5",
+        "name": "delta",
+        "ticket": "ticket-delta"
+       },
+       {
+        "id": "s6",
+        "name": "epsilon",
+        "mailbox_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+       },
+       {
+        "id": "s7",
+        "name": "zeta",
+        "mailbox_id": "cccccccccccccccccccccccccccccccc"
+       },
+       {
+        "id": "s8",
+        "name": "eta",
+        "mailbox_id": "ffffffffffffffffffffffffffffffff"
+       }
+      ]
+     }
+    },
+    {
+     "json": {
+      "name": "alpha",
+      "mailbox_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    },
+    {
+     "json": {}
+    },
+    {
+     "json": {
+      "status": "pending"
+     }
+    },
+    {
+     "json": {}
+    },
+    {
+     "json": {}
+    },
+    {
+     "json": {
+      "name": "epsilon",
+      "mailbox_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+     }
+    },
+    {
+     "status": 503,
+     "json": {
+      "error": "unavailable"
+     }
+    },
+    {
+     "json": {}
+    },
+    {
+     "json": {
+      "name": "zeta",
+      "mailbox_id": "cccccccccccccccccccccccccccccccc"
+     }
+    },
+    {
+     "json": {
+      "rows": []
+     }
+    },
+    {
+     "status": 409,
+     "json": {
+      "error": "already confirmed"
+     }
+    },
+    {
+     "status": 500,
+     "json": {
+      "error": "failed"
+     }
+    },
+    {
+     "json": {}
+    }
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/work",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {}
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/whoami",
+     "bearer": "${alpha_token}"
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/problem",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {
+      "id": "s1",
+      "reason": "identity-failed"
+     }
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/enroll",
+     "bearer": {
+      "$match": "[A-Za-z0-9_-]{43}",
+      "$save": "gamma_token"
+     },
+     "json": {
+      "name": "gamma",
+      "ticket": "ticket-gamma"
+     }
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/problem",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {
+      "id": "s4",
+      "reason": "enrollment-failed"
+     }
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/problem",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {
+      "id": "s5",
+      "reason": "profile-conflict"
+     }
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/whoami",
+     "bearer": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/inbox",
+     "bearer": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/problem",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {
+      "id": "s6",
+      "reason": "inbox-unavailable"
+     }
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/whoami",
+     "bearer": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/inbox",
+     "bearer": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/confirm",
+     "bearer": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+     "json": {
+      "id": "s7",
+      "mailboxID": "cccccccccccccccccccccccccccccccc",
+      "hostCredential": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+     }
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/problem",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {
+      "id": "s7",
+      "reason": "confirmation-failed"
+     }
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/problem",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {
+      "id": "s8",
+      "reason": "profile-conflict"
+     }
+    }
+   ],
+   "stdout": "{\"name\":\"alpha\",\"status\":\"identity-failed\"}\n{\"name\":\"gamma\",\"status\":\"enrollment-failed\"}\n{\"name\":\"delta\",\"status\":\"profile-conflict\"}\n{\"name\":\"epsilon\",\"status\":\"inbox-unavailable\"}\n{\"name\":\"zeta\",\"status\":\"confirmation-failed\"}\n{\"name\":\"eta\",\"status\":\"profile-conflict\"}\n"
+  },
+  {
+   "kept": [
+    ".config/openagentinbox/seats/alpha.json",
+    ".config/openagentinbox/seats/delta.json",
+    ".config/openagentinbox/seats/eta.json"
+   ]
+  },
+  {
+   "file": ".config/openagentinbox/seats/gamma.json",
+   "mode": "0600",
+   "json": {
+    "origin": "${origin}",
+    "name": "gamma",
+    "token": "${gamma_token}"
+   }
+  },
+  {
+   "dir": ".config/openagentinbox/seats",
+   "entries": [
+    "alpha.json",
+    "delta.json",
+    "epsilon.json",
+    "eta.json",
+    "gamma.json",
+    "zeta.json"
+   ]
+  }
+ ]
+}

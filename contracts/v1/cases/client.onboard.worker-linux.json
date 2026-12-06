@@ -1,0 +1,201 @@
+{
+ "about": "On Linux, onboard --install-worker checks the pairing, writes a private systemd user unit that runs onboard ORIGIN --watch, then reloads and enables it. Run again with the same unit it does the same; a different unit already there is refused and kept; a failing systemctl fails the command. systemctl is a stand-in in the temporary home that only records its arguments.",
+ "platform": "linux",
+ "steps": [
+  {
+   "write": ".config/openagentinbox/hosts/${origin_id}/host.json",
+   "json": {
+    "origin": "${origin}",
+    "name": "host",
+    "token": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+   },
+   "mode": "0600"
+  },
+  {
+   "write": "bin/systemctl",
+   "text": "#!/bin/sh\nprintf '%s\\n' \"systemctl $*\" >> \"$HOME/service-manager.log\"\n",
+   "mode": "0700"
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--install-worker"
+   ],
+   "env": {
+    "PATH": "${home}/bin"
+   },
+   "answers": [
+    {
+     "json": {
+      "paired": true
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "target": "/api/agent/pair/status",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    }
+   ],
+   "stdout": {
+    "$match": "User service: ${home}/\\.config/systemd/user/openagentinbox-onboard-[0-9a-f]{16}\\.service\n"
+   }
+  },
+  {
+   "dir": ".config/systemd/user",
+   "mode": "0700",
+   "entries": [
+    {
+     "$match": "openagentinbox-onboard-[0-9a-f]{16}\\.service",
+     "$save": "unit"
+    }
+   ]
+  },
+  {
+   "file": ".config/systemd/user/${unit}",
+   "mode": "0600",
+   "text": {
+    "$match": "\\[Unit\\]\nDescription=OpenAgentInbox paired host onboarding\n\\[Service\\]\nExecStart=\"/[^\"\n]+\" onboard \"${origin}\" --watch\nRestart=on-failure\nRestartSec=60\nUMask=0077\n\\[Install\\]\nWantedBy=default.target\n"
+   }
+  },
+  {
+   "file": "service-manager.log",
+   "text": "systemctl --user daemon-reload\nsystemctl --user enable --now ${unit}\n"
+  },
+  {
+   "keep": [
+    ".config/systemd/user/${unit}"
+   ]
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--install-worker"
+   ],
+   "env": {
+    "PATH": "${home}/bin"
+   },
+   "answers": [
+    {
+     "json": {
+      "paired": true
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "target": "/api/agent/pair/status",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    }
+   ],
+   "stdout": "User service: ${home}/.config/systemd/user/${unit}\n"
+  },
+  {
+   "kept": [
+    ".config/systemd/user/${unit}"
+   ]
+  },
+  {
+   "dir": ".config/systemd/user",
+   "entries": [
+    "${unit}"
+   ]
+  },
+  {
+   "file": "service-manager.log",
+   "text": "systemctl --user daemon-reload\nsystemctl --user enable --now ${unit}\nsystemctl --user daemon-reload\nsystemctl --user enable --now ${unit}\n"
+  },
+  {
+   "write": "bin/systemctl",
+   "text": "#!/bin/sh\nprintf '%s\\n' \"systemctl $*\" >> \"$HOME/service-manager.log\"\nexit 5\n",
+   "mode": "0700"
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--install-worker"
+   ],
+   "env": {
+    "PATH": "${home}/bin"
+   },
+   "exit": 1,
+   "answers": [
+    {
+     "json": {
+      "paired": true
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "target": "/api/agent/pair/status",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    }
+   ],
+   "stdout": "User service: ${home}/.config/systemd/user/${unit}\n"
+  },
+  {
+   "kept": [
+    ".config/systemd/user/${unit}"
+   ]
+  },
+  {
+   "file": "service-manager.log",
+   "text": "systemctl --user daemon-reload\nsystemctl --user enable --now ${unit}\nsystemctl --user daemon-reload\nsystemctl --user enable --now ${unit}\nsystemctl --user daemon-reload\n"
+  },
+  {
+   "write": ".config/systemd/user/${unit}",
+   "text": "[Unit]\nDescription=another service\n",
+   "mode": "0600"
+  },
+  {
+   "keep": [
+    ".config/systemd/user/${unit}",
+    "service-manager.log"
+   ]
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--install-worker"
+   ],
+   "env": {
+    "PATH": "${home}/bin"
+   },
+   "exit": 1,
+   "answers": [
+    {
+     "json": {
+      "paired": true
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "target": "/api/agent/pair/status",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    }
+   ]
+  },
+  {
+   "kept": [
+    ".config/systemd/user/${unit}",
+    "service-manager.log"
+   ]
+  },
+  {
+   "dir": ".config/systemd/user",
+   "entries": [
+    "${unit}"
+   ]
+  }
+ ]
+}

@@ -136,10 +136,12 @@ def utf8(data, where):
 
 
 # Step kind: the fields it may carry beside its own.
-STEPS = {"run": {"env", "stdin", "exit", "answers", "requests", "stdout", "stdout_json", "stdout_lines", "stderr_has"},
+STEPS = {"run": {"env", "stdin", "exit", "answers", "requests", "stdout", "stdout_json", "stdout_lines", "stderr_has",
+                 "lanes", "stop"},
          "write": {"json", "text", "mode"}, "file": {"absent", "mode", "json", "text"}, "dir": {"mode", "entries"},
          "keep": set(), "kept": set(), "do": set(), "api": {"token", "data", "status", "json"}}
-ANSWER = {"status", "json", "text", "headers"}
+ANSWER = {"status", "json", "text", "headers", "lane", "hold"}
+PLATFORMS = ("darwin", "linux")
 REQUEST = {"method", "target", "bearer", "paired", "headers", "json", "body"}
 
 
@@ -225,9 +227,11 @@ def check_strings(value, where):
 
 def validate(spec):
     """Refuse a case before running it if any part of it would be ignored."""
-    fields(spec, {"about", "server", "steps"}, {"about", "steps"}, "case")
+    fields(spec, {"about", "server", "platform", "steps"}, {"about", "steps"}, "case")
     if spec.get("server", "script") not in ("script", "daemon"):
         raise Failed("case: unknown server")
+    if spec.get("platform", PLATFORMS[0]) not in PLATFORMS:
+        raise Failed(f"case: platform is one of {list(PLATFORMS)}")
     steps = spec["steps"]
     if not isinstance(steps, list) or not any(isinstance(s, dict) and "run" in s for s in steps):
         raise Failed("case: needs steps, at least one of which runs the client")
@@ -252,8 +256,21 @@ def validate(spec):
                 raise Failed(f"{where}: a daemon case cannot script or inspect requests")
             for key in ("answers", "requests"):
                 need(step.get(key, []), list, f"{where} {key}")
+            lanes = step.get("lanes")
+            if lanes is not None and not (isinstance(lanes, list) and len(lanes) >= 2 and len(set(map(repr, lanes))) ==
+                                          len(lanes) and all(isinstance(p, str) and p.startswith("/") for p in lanes)):
+                raise Failed(f"{where}: lanes are two or more distinct paths, each starting with /")
+            if "stop" in step and (step["stop"] is not True or not step.get("answers")):
+                raise Failed(f"{where}: stop is true and needs scripted answers")
             for answer in step.get("answers", []):
                 fields(answer, ANSWER, set(), where + " answer")
+                if ("lane" in answer) != (lanes is not None) or lanes is not None and answer["lane"] not in lanes:
+                    raise Failed(f"{where}: with lanes every answer names one of them, and without lanes none does")
+                if "hold" in answer:
+                    if answer["hold"] is not True or set(answer) - {"hold", "lane"}:
+                        raise Failed(f"{where}: hold is true and stands alone or with its lane")
+                    if not step.get("stop"):
+                        raise Failed(f"{where}: an answer is held only in a step the runner stops")
                 at_most_one(answer, {"json", "text"}, where + " answer")
                 need(answer.get("status", 200), int, where + " answer status")
                 need(answer.get("text", ""), str, where + " answer text")
@@ -262,6 +279,9 @@ def validate(spec):
                 fields(request, REQUEST, {"method", "target"}, where + " request")
                 at_most_one(request, {"json", "body"}, where + " request")
                 need(request.get("headers", {}), dict, where + " request headers")
+                if lanes is not None:
+                    # The lane of an expected request comes from its target, so the target is a path, not a matcher.
+                    need(request["target"], str, where + " request target")
                 for value in request.values():
                     check_expected(value, where + " request")
             for key in ("stdout", "stdout_json", "stdout_lines"):
@@ -313,6 +333,7 @@ class Stub:
     def __init__(self):
         self.answers, self.seen, self.broken = [], [], []
         self.accepted, self.active, self.changed = set(), 0, threading.Condition()
+        self.lanes, self.held, self.release, self.last = None, 0, threading.Event(), time.monotonic()
         stub = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -341,7 +362,17 @@ class Stub:
                     stub.broken.append(f"{self.requestline}: body shorter than its length")
                     self.close_connection = True
                     return
-                reply = stub.answers.pop(0) if stub.answers else {"status": 599, "text": "unscripted request"}
+                reply = stub.take(self.path)
+                if reply.get("hold"):
+                    # Never answered: the client waits on it until the runner stops the client.
+                    with stub.changed:
+                        stub.held += 1
+                        stub.changed.notify_all()
+                    stub.release.wait(TIMEOUT)
+                    with stub.changed:
+                        stub.held -= 1
+                    self.close_connection = True
+                    return
                 if "json" in reply:
                     body = json.dumps(reply["json"]).encode()
                 else:
@@ -363,6 +394,7 @@ class Stub:
                 with stub.changed:
                     stub.accepted.add(address[1])
                     stub.active += 1
+                    stub.last = time.monotonic()
                     stub.changed.notify_all()
                 super().process_request(request, address)
 
@@ -377,6 +409,25 @@ class Stub:
         self.server = Server(("127.0.0.1", 0), Handler)
         self.origin = f"http://127.0.0.1:{self.server.server_address[1]}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def lane(self, target):
+        """With lanes, a request belongs to the longest lane its target starts with."""
+        found = [p for p in self.lanes if target.startswith(p)]
+        return max(found, key=len) if found else None
+
+    def take(self, target):
+        """The next scripted answer; with lanes, the next one of this request's lane."""
+        with self.changed:
+            lane = self.lane(target) if self.lanes else None
+            for index, reply in enumerate(self.answers):
+                if not self.lanes or lane is not None and reply["lane"] == lane:
+                    return self.answers.pop(index)
+        return {"status": 599, "text": "unscripted request"}
+
+    def drained(self):
+        """Every scripted answer is taken and answered or held, and no connection came in the last second."""
+        with self.changed:
+            return not self.answers and self.active == self.held and time.monotonic() - self.last >= 1
 
     def settle(self):
         """Wait until every connection made so far has been served. Connections are accepted in order."""
@@ -558,16 +609,22 @@ class Case:
         if self.stub:
             self.stub.answers = substitute(step.get("answers", []), self.names)
             self.stub.seen, self.stub.broken, self.stub.accepted = [], [], set()
+            self.stub.lanes = substitute(step["lanes"], self.names) if "lanes" in step else None
+            self.stub.release, self.stub.last = threading.Event(), time.monotonic()
         elif "answers" in step or "requests" in step:
             raise Failed("a daemon case cannot script or inspect requests")
         args = substitute(step["run"], self.names)
         env = {"HOME": str(self.home), "PATH": os.defpath}
         env.update(substitute(step.get("env", {}), self.names))
-        try:
-            done = subprocess.run([self.client, *args], env=env, cwd=self.home, timeout=TIMEOUT, capture_output=True,
-                                  input=build_text(step.get("stdin", ""), self.names).encode())
-        except subprocess.TimeoutExpired:
-            raise Failed(f"{args[:2]} did not exit within {TIMEOUT}s") from None
+        stdin = build_text(step.get("stdin", ""), self.names).encode()
+        if step.get("stop"):
+            done = self.run_stopped(args, env, stdin)
+        else:
+            try:
+                done = subprocess.run([self.client, *args], env=env, cwd=self.home, timeout=TIMEOUT,
+                                      capture_output=True, input=stdin)
+            except subprocess.TimeoutExpired:
+                raise Failed(f"{args[:2]} did not exit within {TIMEOUT}s") from None
         label = " ".join(args[:3])
         stdout = utf8(done.stdout, f"{label} stdout")
         stderr = done.stderr.decode("utf-8", "replace")
@@ -592,6 +649,37 @@ class Case:
             if wanted not in stderr:
                 raise Failed(f"{label}: stderr lacks {wanted!r}")
 
+    def run_stopped(self, args, env, stdin):
+        """A client that keeps running: stop it once every scripted answer is taken and it has gone quiet."""
+        with tempfile.TemporaryFile() as given, tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+            given.write(stdin)
+            given.seek(0)
+            process = subprocess.Popen([self.client, *args], env=env, cwd=self.home, stdin=given, stdout=out,
+                                       stderr=err)
+            try:
+                deadline = time.monotonic() + TIMEOUT
+                while not self.stub.drained():
+                    if process.poll() is not None:
+                        err.seek(0)
+                        raise Failed(f"{args[:2]} exited with {process.returncode} before it was stopped; "
+                                     f"stderr {err.read()[-400:]!r}")
+                    if time.monotonic() > deadline:
+                        raise Failed(f"{args[:2]} did not take every scripted answer within {TIMEOUT}s")
+                    time.sleep(.05)
+                process.terminate()
+                try:
+                    process.wait(TIMEOUT)
+                except subprocess.TimeoutExpired:
+                    raise Failed(f"{args[:2]} did not exit within {TIMEOUT}s of being stopped") from None
+            finally:
+                self.stub.release.set()
+                if process.poll() is None:
+                    process.kill()
+                    process.wait()
+            out.seek(0)
+            err.seek(0)
+            return subprocess.CompletedProcess(args, process.returncode, out.read(), err.read())
+
     def check_requests(self, expected, label):
         seen = self.stub.seen
         if self.stub.broken:
@@ -600,6 +688,25 @@ class Case:
             raise Failed(f"{label}: sent {len(seen)} requests {[s[:2] for s in seen]}, expected {len(expected)}")
         if self.stub.answers:
             raise Failed(f"{label}: {len(self.stub.answers)} scripted answers were never asked for")
+        if self.stub.lanes:
+            # Lanes run concurrently, so only the order within each lane is compared.
+            def ordered(items, target):
+                lanes = {}
+                for item in items:
+                    lane = self.stub.lane(target(item))
+                    if lane is None:
+                        raise Failed(f"{label}: {target(item)!r} is in no lane")
+                    lanes.setdefault(lane, []).append(item)
+                return lanes
+
+            want = ordered(expected, lambda r: substitute(r["target"], self.names))
+            got = ordered(seen, lambda s: s[1])
+            for lane in self.stub.lanes:
+                if len(want.get(lane, [])) != len(got.get(lane, [])):
+                    raise Failed(f"{label}: lane {lane} sent {[s[:2] for s in got.get(lane, [])]}, "
+                                 f"expected {len(want.get(lane, []))}")
+            expected = [r for lane in self.stub.lanes for r in want.get(lane, [])]
+            seen = [s for lane in self.stub.lanes for s in got.get(lane, [])]
         for index, (want, (method, target, headers, body)) in enumerate(zip(expected, seen)):
             where = f"{label} request {index}"
             match(want["method"], method, self.names, where + " method")
@@ -641,6 +748,8 @@ def load(path):
 def run_case(path, writer, reader, daemon):
     spec = load(path)
     validate(spec)
+    if spec.get("platform", sys.platform) != sys.platform:
+        raise Failed(f"this case is for {spec['platform']}, not {sys.platform}")
     with tempfile.TemporaryDirectory(prefix="oai-conform-") as temp:
         case = Case(spec, writer, reader, daemon, Path(temp))
         try:
@@ -676,12 +785,19 @@ def main():
             parser.error("unknown case name")
     if not cases:
         parser.error("no cases")
-    failures = total = 0
+    failures = total = elsewhere = 0
     for path in cases:
         try:
-            switches = any(s.get("do") == "switch" for s in load(path)["steps"])
+            spec = load(path)
+            switches = any(s.get("do") == "switch" for s in spec["steps"])
+            platform = spec.get("platform")
         except Exception:  # the run below reports what is wrong with the case
-            switches = False
+            switches, platform = False, None
+        # Only a well-formed platform other than this one is set aside; anything else runs and is judged.
+        if platform in PLATFORMS and platform != sys.platform:
+            elsewhere += 1
+            print("n/a ", path.stem, f"(a {platform} case)", flush=True)
+            continue
         for writer in clients:
             # Without a switch step the reader never runs, so each writer runs the case once.
             for reader in clients if switches else [writer]:
@@ -693,7 +809,8 @@ def main():
                 except Exception as exc:  # a broken case or fixture is a failure, never a skip
                     failures += 1
                     print("FAIL", label, f"{type(exc).__name__}: {exc}", flush=True)
-    print(f"{total - failures}/{total} passed, {len(cases)} cases")
+    print(f"{total - failures}/{total} passed, {len(cases)} cases"
+          + (f", {elsewhere} for another platform not run" if elsewhere else ""))
     return 1 if failures else 0
 
 

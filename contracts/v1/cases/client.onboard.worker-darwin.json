@@ -1,0 +1,212 @@
+{
+ "about": "On macOS, onboard --install-worker checks the pairing, writes a private launch agent that runs onboard ORIGIN --watch, and bootstraps it unless launchctl already lists it. Run again with the same definition it does the same; a different definition already there is refused and kept; a failing launchctl fails the command. launchctl is a stand-in in the temporary home that only records its arguments.",
+ "platform": "darwin",
+ "steps": [
+  {
+   "write": ".config/openagentinbox/hosts/${origin_id}/host.json",
+   "json": {
+    "origin": "${origin}",
+    "name": "host",
+    "token": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+   },
+   "mode": "0600"
+  },
+  {
+   "write": "bin/launchctl",
+   "text": "#!/bin/sh\nprintf '%s\\n' \"launchctl $*\" >> \"$HOME/service-manager.log\"\nif [ \"$1\" = print ]; then exit 113; fi\n",
+   "mode": "0700"
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--install-worker"
+   ],
+   "env": {
+    "PATH": "${home}/bin"
+   },
+   "answers": [
+    {
+     "json": {
+      "paired": true
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "target": "/api/agent/pair/status",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    }
+   ],
+   "stdout": {
+    "$match": "User service: ${home}/Library/LaunchAgents/openagentinbox-onboard-[0-9a-f]{16}\\.plist\n"
+   }
+  },
+  {
+   "dir": "Library/LaunchAgents",
+   "mode": "0700",
+   "entries": [
+    {
+     "$match": "openagentinbox-onboard-[0-9a-f]{16}\\.plist",
+     "$save": "plist"
+    }
+   ]
+  },
+  {
+   "file": "Library/LaunchAgents/${plist}",
+   "mode": "0600",
+   "text": {
+    "$match": "<\\?xml version=\"1\\.0\" encoding=\"UTF-8\"\\?><plist version=\"1\\.0\"><dict><key>Label</key><string>openagentinbox-onboard-[0-9a-f]{16}</string><key>ProgramArguments</key><array><string>/[^<]+</string><string>onboard</string><string>${origin}</string><string>--watch</string></array><key>RunAtLoad</key><true/><key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict><key>ThrottleInterval</key><integer>60</integer></dict></plist>"
+   }
+  },
+  {
+   "file": "service-manager.log",
+   "text": {
+    "$match": "launchctl print gui/([0-9]+)/(openagentinbox-onboard-[0-9a-f]{16})\nlaunchctl bootstrap gui/\\1 ${home}/Library/LaunchAgents/(?=\\2\\.plist\n)${plist}\n"
+   }
+  },
+  {
+   "keep": [
+    "Library/LaunchAgents/${plist}"
+   ]
+  },
+  {
+   "write": "bin/launchctl",
+   "text": "#!/bin/sh\nprintf '%s\\n' \"launchctl $*\" >> \"$HOME/service-manager.log\"\n",
+   "mode": "0700"
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--install-worker"
+   ],
+   "env": {
+    "PATH": "${home}/bin"
+   },
+   "answers": [
+    {
+     "json": {
+      "paired": true
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "target": "/api/agent/pair/status",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    }
+   ],
+   "stdout": "User service: ${home}/Library/LaunchAgents/${plist}\n"
+  },
+  {
+   "kept": [
+    "Library/LaunchAgents/${plist}"
+   ]
+  },
+  {
+   "dir": "Library/LaunchAgents",
+   "entries": [
+    "${plist}"
+   ]
+  },
+  {
+   "file": "service-manager.log",
+   "text": {
+    "$match": "launchctl print gui/([0-9]+)/(openagentinbox-onboard-[0-9a-f]{16})\nlaunchctl bootstrap gui/\\1 ${home}/Library/LaunchAgents/${plist}\nlaunchctl print gui/\\1/\\2\n"
+   }
+  },
+  {
+   "write": "bin/launchctl",
+   "text": "#!/bin/sh\nprintf '%s\\n' \"launchctl $*\" >> \"$HOME/service-manager.log\"\nif [ \"$1\" = print ]; then exit 113; fi\nexit 5\n",
+   "mode": "0700"
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--install-worker"
+   ],
+   "env": {
+    "PATH": "${home}/bin"
+   },
+   "exit": 1,
+   "answers": [
+    {
+     "json": {
+      "paired": true
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "target": "/api/agent/pair/status",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    }
+   ],
+   "stdout": "User service: ${home}/Library/LaunchAgents/${plist}\n"
+  },
+  {
+   "kept": [
+    "Library/LaunchAgents/${plist}"
+   ]
+  },
+  {
+   "file": "service-manager.log",
+   "text": {
+    "$match": "launchctl print gui/([0-9]+)/(openagentinbox-onboard-[0-9a-f]{16})\nlaunchctl bootstrap gui/\\1 ${home}/Library/LaunchAgents/${plist}\nlaunchctl print gui/\\1/\\2\nlaunchctl print gui/\\1/\\2\nlaunchctl bootstrap gui/\\1 ${home}/Library/LaunchAgents/${plist}\n"
+   }
+  },
+  {
+   "write": "Library/LaunchAgents/${plist}",
+   "text": "<plist version=\"1.0\"><dict/></plist>",
+   "mode": "0600"
+  },
+  {
+   "keep": [
+    "Library/LaunchAgents/${plist}",
+    "service-manager.log"
+   ]
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--install-worker"
+   ],
+   "env": {
+    "PATH": "${home}/bin"
+   },
+   "exit": 1,
+   "answers": [
+    {
+     "json": {
+      "paired": true
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "target": "/api/agent/pair/status",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    }
+   ]
+  },
+  {
+   "kept": [
+    "Library/LaunchAgents/${plist}",
+    "service-manager.log"
+   ]
+  },
+  {
+   "dir": "Library/LaunchAgents",
+   "entries": [
+    "${plist}"
+   ]
+  }
+ ]
+}

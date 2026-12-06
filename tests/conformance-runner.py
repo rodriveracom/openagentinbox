@@ -52,6 +52,25 @@ elif mode == "clock":
     print(int(time.time()))
 elif mode == "clock-text":
     print('"%d"' % time.time())
+elif mode in ("lanes", "early"):
+    # Two loops at once, as a client with a background worker runs them; then it waits to be stopped.
+    import signal, threading
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+
+    def get(path):
+        connection = HTTPConnection(server.hostname, server.port, timeout=60)
+        connection.request("GET", path)
+        connection.getresponse().read()
+
+    if mode == "early":
+        get("/a/0")
+        sys.exit(0)
+    other = threading.Thread(target=get, args=("/b/0",), daemon=True)
+    other.start()
+    get("/a/0")
+    other.join()
+    print("ready", flush=True)
+    get("/a/held")
 """
 
 
@@ -136,7 +155,21 @@ class Runner(unittest.TestCase):
     def test_the_whole_case_is_checked_before_it_runs(self):
         # The first step would fail if it ran; the fault reported is the later one.
         first = run("quiet", exit=9)
+        lanes = {"lanes": ["/a/", "/b/"], "answers": [{"lane": "/a/", "text": "{}"}]}
         for reason, later in (("expected list", run("quiet", answers={})), ("expected list", run("quiet", requests="")),
+                              ("held only", run("quiet", answers=[{"hold": True}])),
+                              ("hold is true", run("quiet", stop=True, answers=[{"hold": 1}])),
+                              ("hold is true", run("quiet", stop=True, answers=[{"hold": True, "status": 200}])),
+                              ("stop is true", run("quiet", stop=True)),
+                              ("stop is true", run("quiet", stop=1, answers=[{"text": "{}"}])),
+                              ("lanes are", run("quiet", **dict(lanes, lanes=["/a/"]))),
+                              ("lanes are", run("quiet", **dict(lanes, lanes=["/a/", "/a/"]))),
+                              ("lanes are", run("quiet", **dict(lanes, lanes=["/a/", "b"]))),
+                              ("every answer names", run("quiet", **dict(lanes, answers=[{"text": "{}"}]))),
+                              ("every answer names", run("quiet", **dict(lanes, answers=[{"lane": "/c/"}]))),
+                              ("every answer names", run("quiet", answers=[{"lane": "/a/"}])),
+                              ("expected str", run("quiet", **lanes, requests=[{"method": "GET",
+                                                                                "target": {"$any": True}}])),
                               ("matcher needs", run("quiet", stdout={"$save": "x"})),
                               ("unknown matcher", run("quiet", stdout_json=[{"$has": {"a": {"$no": 1}}}])),
                               ("regular expression", run("quiet", stdout={"$match": "("})),
@@ -209,6 +242,27 @@ class Runner(unittest.TestCase):
     def test_a_dot_origin_that_reaches_nothing_fails(self):
         with mock.patch.object(conformance.socket, "getaddrinfo", side_effect=OSError):
             self.refused("does not resolve", run("quiet", env={"AT": "${dot_origin}"}))
+
+    def test_lanes_keep_order_within_each_and_stop_ends_a_waiting_client(self):
+        held = [{"lane": "/a/", "text": "{}"}, {"lane": "/a/", "hold": True}, {"lane": "/b/", "text": "{}"}]
+        a0, held_get, b0 = ({"method": "GET", "target": t} for t in ("/a/0", "/a/held", "/b/0"))
+        stopped = {"lanes": ["/a/", "/b/"], "stop": True, "answers": held, "stdout": "ready\n"}
+        # Order across lanes is free: the other lane's request may come first or last.
+        for order in ([a0, held_get, b0], [b0, a0, held_get], [a0, b0, held_get]):
+            self.case({"about": "x", "steps": [run("lanes", **stopped, requests=order)]})
+        self.refused("got '/a/0'", run("lanes", **stopped, requests=[held_get, a0, b0]))
+        elsewhere = dict(stopped, lanes=["/a/", "/c/"], answers=held[:2])
+        self.refused("in no lane", run("lanes", **elsewhere, requests=[a0, held_get, b0]))
+
+    def test_a_client_stopped_by_the_runner_must_still_be_running(self):
+        self.refused("before it was stopped", run("early", stop=True, answers=[{"text": "{}"}]))
+
+    def test_a_case_runs_only_on_its_platform(self):
+        self.refused("platform is one of", spec={"about": "x", "platform": "plan9", "steps": [run("quiet")]})
+        if sys.platform in conformance.PLATFORMS:
+            self.case({"about": "x", "platform": sys.platform, "steps": [run("quiet")]})
+        other = next(p for p in conformance.PLATFORMS if p != sys.platform)
+        self.refused("this case is for", spec={"about": "x", "platform": other, "steps": [run("quiet")]})
 
 
 if __name__ == "__main__":

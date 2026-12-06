@@ -1,0 +1,312 @@
+{
+ "about": "onboard and onboard --install-worker refuse, with no request, an origin the client does not accept, a workspace with no paired profile, a paired profile for another workspace or one that is not private, and arguments they do not take. A pass without --watch ends at the first failed or unreadable answer for the work list. Each has what it would need to reach the server without that refusal; no command finds a real service manager.",
+ "steps": [
+  {
+   "write": ".config/openagentinbox/hosts/${origin_id}/host.json",
+   "json": {
+    "origin": "${origin}",
+    "name": "host",
+    "token": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+   },
+   "mode": "0600"
+  },
+  {
+   "run": [
+    "onboard",
+    "${dot_origin}"
+   ],
+   "exit": 1
+  },
+  {
+   "run": [
+    "onboard",
+    "${dot_origin}",
+    "--watch"
+   ],
+   "exit": 1
+  },
+  {
+   "run": [
+    "onboard",
+    "${dot_origin}",
+    "--install-worker"
+   ],
+   "env": {
+    "PATH": "${home}/bin"
+   },
+   "exit": 1
+  },
+  {
+   "run": [
+    "onboard",
+    "${alias_origin}"
+   ],
+   "exit": 1
+  },
+  {
+   "run": [
+    "onboard",
+    "${alias_origin}",
+    "--watch"
+   ],
+   "exit": 1
+  },
+  {
+   "run": [
+    "onboard",
+    "${alias_origin}",
+    "--install-worker"
+   ],
+   "env": {
+    "PATH": "${home}/bin"
+   },
+   "exit": 1
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--bogus"
+   ],
+   "exit": 1
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--watch",
+    "--install-worker"
+   ],
+   "env": {
+    "PATH": "${home}/bin"
+   },
+   "exit": 1
+  },
+  {
+   "run": [
+    "onboard"
+   ],
+   "exit": 1
+  },
+  {
+   "run": [
+    "--seat",
+    "writer",
+    "onboard",
+    "${origin}"
+   ],
+   "exit": 1
+  },
+  {
+   "write": ".config/openagentinbox/hosts/${origin_id}/host.json",
+   "json": {
+    "origin": "${alias_origin}",
+    "name": "host",
+    "token": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+   },
+   "mode": "0600"
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}"
+   ],
+   "exit": 1
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--watch"
+   ],
+   "exit": 1
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--install-worker"
+   ],
+   "env": {
+    "PATH": "${home}/bin"
+   },
+   "exit": 1
+  },
+  {
+   "write": ".config/openagentinbox/hosts/${origin_id}/host.json",
+   "json": {
+    "origin": "${origin}",
+    "name": "host",
+    "token": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+   },
+   "mode": "0644"
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}"
+   ],
+   "exit": 1
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--watch"
+   ],
+   "exit": 1
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--install-worker"
+   ],
+   "env": {
+    "PATH": "${home}/bin"
+   },
+   "exit": 1
+  },
+  {
+   "write": ".config/openagentinbox/hosts/${origin_id}/host.json",
+   "json": {
+    "origin": "${origin}",
+    "name": "host",
+    "token": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+   },
+   "mode": "0600"
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}"
+   ],
+   "exit": 1,
+   "answers": [
+    {
+     "status": 401,
+     "json": {
+      "error": "unauthorized"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/work",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {}
+    }
+   ]
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}"
+   ],
+   "exit": 1,
+   "answers": [
+    {
+     "status": 503,
+     "json": {
+      "error": "unavailable"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/work",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {}
+    }
+   ]
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}"
+   ],
+   "exit": 1,
+   "answers": [
+    {
+     "json": {
+      "seats": "none"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/work",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {}
+    }
+   ]
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}"
+   ],
+   "exit": 1,
+   "answers": [
+    {
+     "text": "not json"
+    }
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/work",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {}
+    }
+   ]
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--install-worker"
+   ],
+   "env": {
+    "PATH": "${home}/bin"
+   },
+   "exit": 1,
+   "answers": [
+    {
+     "status": 401,
+     "json": {
+      "error": "unauthorized"
+     }
+    }
+   ],
+   "requests": [
+    {
+     "method": "GET",
+     "target": "/api/agent/pair/status",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    }
+   ]
+  },
+  {
+   "file": ".config/openagentinbox/seats",
+   "absent": true
+  },
+  {
+   "file": ".config/systemd",
+   "absent": true
+  },
+  {
+   "file": "Library",
+   "absent": true
+  },
+  {
+   "dir": ".config/openagentinbox/hosts/${origin_id}",
+   "entries": [
+    "host.json"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,285 @@
+{
+ "about": "onboard --watch runs a pass, keeps going after seats that need attention and after an unavailable workspace, and beside it confirms probes: it asks for a marker after the last confirmed one, fetches it, and confirms it only when the fetched marker is the same. A failed confirmation is asked for again from the same place; a marker already confirmed is not fetched again. Stopped, it exits 0.",
+ "steps": [
+  {
+   "write": ".config/openagentinbox/hosts/${origin_id}/host.json",
+   "json": {
+    "origin": "${origin}",
+    "name": "host",
+    "token": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+   },
+   "mode": "0600"
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--watch"
+   ],
+   "stop": true,
+   "lanes": [
+    "/api/agent/probe/",
+    "/api/agent/"
+   ],
+   "answers": [
+    {
+     "lane": "/api/agent/",
+     "json": {
+      "seats": [
+       {
+        "id": "s1",
+        "name": "alpha",
+        "ticket": "ticket-alpha"
+       },
+       {
+        "id": "s2",
+        "name": "Bad Name"
+       }
+      ]
+     }
+    },
+    {
+     "lane": "/api/agent/",
+     "json": {
+      "status": "active"
+     }
+    },
+    {
+     "lane": "/api/agent/",
+     "json": {
+      "name": "alpha",
+      "mailbox_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    },
+    {
+     "lane": "/api/agent/",
+     "json": {
+      "rows": []
+     }
+    },
+    {
+     "lane": "/api/agent/",
+     "json": {}
+    },
+    {
+     "lane": "/api/agent/",
+     "json": {}
+    },
+    {
+     "lane": "/api/agent/probe/",
+     "json": {
+      "marker": "m 1/2"
+     }
+    },
+    {
+     "lane": "/api/agent/probe/",
+     "json": {
+      "marker": "stale"
+     }
+    },
+    {
+     "lane": "/api/agent/probe/",
+     "json": {
+      "marker": "m 1/2"
+     }
+    },
+    {
+     "lane": "/api/agent/probe/",
+     "json": {
+      "marker": "m 1/2"
+     }
+    },
+    {
+     "lane": "/api/agent/probe/",
+     "status": 500,
+     "json": {
+      "error": "failed"
+     }
+    },
+    {
+     "lane": "/api/agent/probe/",
+     "json": {
+      "marker": "m 1/2"
+     }
+    },
+    {
+     "lane": "/api/agent/probe/",
+     "json": {
+      "marker": "m 1/2"
+     }
+    },
+    {
+     "lane": "/api/agent/probe/",
+     "json": {}
+    },
+    {
+     "lane": "/api/agent/probe/",
+     "json": {
+      "marker": "m 1/2"
+     }
+    },
+    {
+     "lane": "/api/agent/probe/",
+     "hold": true
+    }
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/work",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {}
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/enroll",
+     "bearer": {
+      "$match": "[A-Za-z0-9_-]{43}",
+      "$save": "alpha_token"
+     },
+     "json": {
+      "name": "alpha",
+      "ticket": "ticket-alpha"
+     }
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/whoami",
+     "bearer": "${alpha_token}"
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/inbox",
+     "bearer": "${alpha_token}"
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/confirm",
+     "bearer": "${alpha_token}",
+     "json": {
+      "id": "s1",
+      "mailboxID": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "hostCredential": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+     }
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/problem",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {
+      "id": "s2",
+      "reason": "invalid-seat"
+     }
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/probe/watch?after=",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "headers": {
+      "Content-Type": "application/json"
+     }
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/probe/fetch",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/probe/watch?after=",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/probe/fetch",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/probe/confirm",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {
+      "marker": "m 1/2"
+     }
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/probe/watch?after=",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/probe/fetch",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    },
+    {
+     "method": "POST",
+     "target": "/api/agent/probe/confirm",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {
+      "marker": "m 1/2"
+     }
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/probe/watch?after=m+1%2F2",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/probe/watch?after=m+1%2F2",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    }
+   ],
+   "stdout": "{\"name\":\"alpha\",\"status\":\"verified\"}\n{\"name\":\"Bad Name\",\"status\":\"invalid-seat\"}\n"
+  },
+  {
+   "file": ".config/openagentinbox/seats/alpha.json",
+   "mode": "0600",
+   "json": {
+    "origin": "${origin}",
+    "name": "alpha",
+    "token": "${alpha_token}"
+   }
+  },
+  {
+   "run": [
+    "onboard",
+    "${origin}",
+    "--watch"
+   ],
+   "stop": true,
+   "lanes": [
+    "/api/agent/probe/",
+    "/api/agent/"
+   ],
+   "answers": [
+    {
+     "lane": "/api/agent/",
+     "status": 503,
+     "json": {
+      "error": "unavailable"
+     }
+    },
+    {
+     "lane": "/api/agent/probe/",
+     "hold": true
+    }
+   ],
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/api/agent/onboarding/work",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+     "json": {}
+    },
+    {
+     "method": "GET",
+     "target": "/api/agent/probe/watch?after=",
+     "bearer": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+    }
+   ],
+   "stdout": ""
+  }
+ ]
+}
