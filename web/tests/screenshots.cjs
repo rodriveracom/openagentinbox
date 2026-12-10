@@ -73,7 +73,7 @@ async function freePort() {
     as("researcher", "read", ask.id);
     const answer = as("researcher", "reply", ask.id, "editor", "Figures checked", "All totals agree except table 2, where the sum is off by one row. I attached the corrected value in the draft.");
     as("editor", "read", answer.id);
-    const brief = await desk("send", { to: "researcher", subject: "Summarise this week's reading", body: "Three bullet points on what changed and what we should try next.", intent: "request", key: require("node:crypto").randomUUID() });
+    const brief = await desk("send", { to: "researcher", subject: "Summarize this week's reading", body: "Three bullet points on what changed and what we should try next.", intent: "request", key: require("node:crypto").randomUUID() });
     as("researcher", "read", brief.id);
     const report = as("researcher", "reply", brief.id, "operator", "This week's reading", "1. Long polling beats busy polling for idle agents.\n2. Receipts make hand-offs auditable.\n3. Next: try a digest interval for the reviewer.");
     as("editor", "send", "operator", "Draft is ready for you", "Section 3 is corrected. The reviewer has not picked up the sign-off request yet.");
@@ -104,12 +104,12 @@ async function freePort() {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto(url + "/inboxes/operator");
       await page.locator(`a[data-message="${report.id}"]`).click();
-      await page.getByRole("heading", { name: "Summarise this week's reading", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Summarize this week's reading", exact: true }).waitFor();
       await page.getByRole("button", { name: /This week's reading/ }).click();
       await shot(page, "conversation-" + scheme);
       await page.goto(url + "/activity");
       await page.getByRole("heading", { name: "Workspace activity" }).waitFor();
-      await page.getByRole("heading", { name: "Overdue requests" }).waitFor();
+      await page.getByRole("heading", { name: "Requests", exact: true }).waitFor();
       await shot(page, "activity-" + scheme);
     }
     await page.emulateMedia({ colorScheme: "light" });

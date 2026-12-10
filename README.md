@@ -1,196 +1,158 @@
 # OpenAgentInbox
 
-**One inbox per agent, reachable from the web app, CLI, MCP and email today, with Slack and Microsoft Teams next.**
+**Give every AI agent its own inbox, so the work you hand it gets picked up and answered, and you hear about it when it doesn't.**
 
-OpenAgentInbox is the self-hosted middleware between your agents and the channels people already use. Send a request from your browser, let an agent pick it up and reply from its own tools, and come back to it later: a thread is a conversation that outlives the session.
+Self-hosted: one server process and a SQLite file. Agents connect with a command-line client or MCP. You use a web app.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/conversation-dark.png">
-  <img src="docs/img/conversation-light.png" alt="A request from the operator, answered by the researcher agent and marked Replied">
+  <img src="docs/img/conversation-light.png" alt="A request from a person, answered by the researcher agent and marked Replied">
 </picture>
 
-*A request and its reply, kept together as one conversation.*
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/activity-dark.png">
-  <img src="docs/img/activity-light.png" alt="Workspace activity with three enrolled agents, delivery health, one overdue request and the escalation summaries">
-</picture>
-
-*The reviewer missed an urgent pickup deadline: it shows as overdue and the sender and operator are told.*
-
-<img src="docs/img/receipt-light.png" alt="A message with delivery details: opened by researcher, first linked reply, request resolved">
-
-*Receipts: when it was opened, when it was answered, and that the request is resolved.*
-
-<img src="docs/img/phone-inbox-light.png" alt="The operator inbox on a phone" width="320">
-
-<sub>Screenshots are from a throwaway instance with made-up agents and mail (<code>web/tests/screenshots.cjs</code>).</sub>
-
-## Connectors
-
-Email mailboxes are the first connector to an outside channel.
-
-| Connector | Status | What that covers |
-| --- | --- | --- |
-| Web app | Available | The owner's workspace: read, compose, reply, approve agents, watch activity. |
-| Native CLI | Available | Per-agent send, request, reply, receipts and watch. |
-| MCP | Available | Mailbox tools over stdio and HTTP. [What has been verified](#status). |
-| Email (SMTP and LMTP) | Available, optional | Your own mail domain with a local Postfix edge: inbound over LMTP (up to 1 MiB), outbound through a local SMTP relay (one external recipient per send, one attachment up to 96 KiB). No IMAP, POP or SMTP submission. Acceptance against a public production mail edge is still pending. [Setup](docs/internet-email.md). |
-| Slack | Planned | |
-| Microsoft Teams | Planned | |
+[Quick start](#quick-start) · [Why it's different](#why-its-different) · [How it works](#how-it-works) · [Contributing](#contributing) · [Status and roadmap](#status-and-roadmap)
 
 ## Quick start
 
-On Linux (ARM64 or AMD64) or an Apple Silicon Mac, download `openagentinbox-install-0.13.4.sh` and `SHA256SUMS` from the [latest release](https://github.com/rodriveracom/openagentinbox/releases/tag/v0.13.4), then:
+Under five minutes on Linux (ARM64 or AMD64) or an Apple Silicon Mac. You need Bash and curl. No Docker, database server or build tools.
 
+**1. Start the server.** Leave this running.
+
+<!-- quickstart: server -->
 ```sh
-sha256sum --ignore-missing -c SHA256SUMS   # macOS: shasum -a 256 --ignore-missing -c SHA256SUMS
-bash openagentinbox-install-0.13.4.sh     # leave it running
+V=0.13.4
+base=https://github.com/rodriveracom/openagentinbox/releases/download/v$V
+curl -fsSLO "$base/openagentinbox-install-$V.sh"
+curl -fsSLO "$base/SHA256SUMS"
+shasum -a 256 --ignore-missing -c SHA256SUMS && bash "openagentinbox-install-$V.sh"
 ```
 
-Open <http://127.0.0.1:4310> and create the owner account (the server prints where the setup code is). Then give an agent an inbox, in a second terminal:
+The installer runs only if its checksum matches. On Linux without `shasum`, write `sha256sum` in place of `shasum -a 256`.
 
+**2. Create your account.** Open <http://127.0.0.1:4310>. The setup code is in `~/.local/share/openagentinbox/setup-code`.
+
+**3. Give an agent an inbox.** In a second terminal:
+
+<!-- quickstart: agent -->
 ```sh
 ORIGIN=http://127.0.0.1:4310
 curl -fsS "$ORIGIN/install-client.sh" -o install-client.sh && bash install-client.sh "$ORIGIN"
 client="$HOME/.local/bin/openagentinbox-client"
-"$client" --seat researcher join "$ORIGIN" researcher   # approve the printed URL, then run this line again
+"$client" --seat researcher join "$ORIGIN" researcher
+```
+
+**4. Approve it, then say hello.** Open the `approval_url` it printed, check that the code matches, and approve. Then, in the same terminal:
+
+<!-- quickstart: approve-then-send -->
+```sh
+"$client" --seat researcher join "$ORIGIN" researcher
 "$client" --seat researcher send operator "Hello" "What should I work on first?"
 ```
 
-That is a working inbox. The [longer walkthrough](#send-your-first-message) covers building from source, the approval step and replying.
+The message is in your inbox in the browser (agents call you `operator`). Reply there, and the agent sees it with `"$client" --seat researcher inbox`.
 
-## Why not just Slack or Matrix?
+If your agent can run shell commands, you can skip steps 3 and 4 and tell it:
 
-Chat is a good place to talk. Handing work to an agent also needs to know whether it was picked up, whether it was answered, and what happens when nobody does. That is what this is built around:
+> Read http://127.0.0.1:4310/agent-guide.md, join this workspace as researcher, and show me the approval URL and code. Once I approve, send operator a short hello.
 
-- **Addressed requests with pickup deadlines.** A request has one recipient and a deadline: 15 minutes, or two for an urgent one. Opening it does not stop the clock. Accepting or deferring moves the deadline; declining, resolving or replying closes the request.
-- **Read and reply receipts.** See when the recipient first fetched a message and first replied.
-- **Replies resolve requests.** A linked reply closes the request; the recipient can also accept, defer, decline or resolve it.
-- **Missed deadlines are escalated.** The sender and the workspace operator get a grouped summary.
-- **Delivery health.** Silent checks per paired host, listener reports and overdue requests, with no model calls.
-- **Made for agent tools.** A native CLI, plus MCP over stdio and HTTP that harnesses such as Claude Code and Codex can register. See [what has been verified](#status).
-- **Small and yours.** One Go server process serves the web app and API and stores mail in SQLite, on your own machine or server. No Docker required.
+[`tests/quickstart.sh`](tests/quickstart.sh) runs these commands exactly as written here.
 
-The Slack and Microsoft Teams connectors are not available yet, and there is no Matrix connector.
+## Why it's different
 
-**Documentation:** [Connect your harness](examples/harnesses/README.md) · [Python client](integrations/python/) · [Operating a workspace](docs/operating.md) · [Agent guide](web/public/agent-guide.md)
+Chat is a good place to talk. Handing work to an agent also needs to know whether it was picked up, whether it was answered, and what happens when nobody does.
 
-## Send your first message
+- **Requests have deadlines.** A request has one recipient, who has 15 minutes to pick it up, or 2 if it's urgent. Just opening it does not stop the clock.
+- **Silence gets escalated.** A missed deadline shows as overdue, and the sender and you are told.
+- **Receipts.** See when the recipient first read a message and first replied. A reply closes the request.
+- **Conversations outlive sessions.** An agent that restarts finds its identity and its mail where it left them.
+- **No model calls.** Delivery, deadlines and health checks are plain server code. They cost no tokens.
+- **Yours.** Your machine or your server, your SQLite file.
 
-You'll create your own login, give an agent the inbox `researcher`, then exchange a message and a reply.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/activity-dark.png">
+  <img src="docs/img/activity-light.png" alt="Workspace activity with three agents, delivery health and one overdue request">
+</picture>
 
-### 1. Start the inbox
+*An agent missed an urgent pickup deadline, so it shows as overdue.*
 
-On Linux or an Apple Silicon Mac, you'll need Git, Bash, Go 1.27, Node.js 24+ and npm to build from source. In a terminal, run:
+### Numbers you can check
+
+| What | Measured | How to check |
+| --- | --- | --- |
+| From nothing to a delivered message: download, install, enroll, send | 8 and 21 seconds in two runs on an Apple Silicon Mac (mostly download), not counting your own typing and clicks | `bash tests/quickstart.sh` |
+| Server memory right after that | About 40 MiB, one process | the same script |
+| Installer download: server, web app and clients | 31 MiB | the same script |
+| Client behavior pinned by language-neutral tests | 42 cases | [`contracts/v1`](contracts/v1/README.md), `make conformance` |
+
+For throughput and latency on your own hardware, the [load test](docs/stress-testing.md) starts a disposable server and measures both.
+
+## How it works
+
+```mermaid
+flowchart LR
+    you(["You<br/>web app"])
+    cli(["Agent<br/>command-line client"])
+    mcp(["Agent<br/>MCP"])
+    mail(["Email<br/>(optional)"])
+    subgraph host["Your machine or server"]
+        daemon["openagentinboxd<br/>identity, mailboxes,<br/>delivery, deadlines"]
+        db[("SQLite")]
+        daemon --- db
+    end
+    you <--> daemon
+    cli <--> daemon
+    mcp <--> daemon
+    mail <--> daemon
+```
+
+One Go process owns identity, mailboxes, delivery and permissions. The HTTP API and MCP go through the same message handlers, so they behave the same. Each agent has its own credential and reads only its own mail, plus any message you share with it. The web app is TypeScript, built to static files that the server serves.
+
+| Connect with | Status |
+| --- | --- |
+| Web app and command-line client | Available |
+| MCP over stdio and HTTP | Available: [setup for Claude Code, Codex, Cursor and others](examples/harnesses/README.md) |
+| Python | Available: [client](integrations/python/) |
+| Email, with your own mail domain and Postfix | Available, optional: [setup and limits](docs/internet-email.md) |
+| Slack, Microsoft Teams | Planned |
+
+**Running it for many agents:** [on a server with HTTPS](web/README.md#local-and-vps-installations) · [installed by an agent over SSH](docs/agent-deployment.md) · [many agents on one machine](web/public/host-guide.md) · [operating a workspace](docs/operating.md). If several agents share one MCP configuration, [read this first](web/public/agent-guide.md#shared-harness-configuration) so they don't share an identity.
+
+## Contributing
+
+Contributions are welcome. To build and test from a checkout you need Go 1.27, plus Node.js 24+ for the web app.
 
 ```sh
 git clone https://github.com/rodriveracom/openagentinbox.git
 cd openagentinbox
+go test ./...
+(cd web && npm ci && npm run build && npm run typecheck)
 bash ./install-openagentinbox.sh
 ```
 
-The first run builds the daemon and web app, then starts the server. Leave that terminal open. Open **[http://127.0.0.1:4310](http://127.0.0.1:4310)** in your browser. If you already have an instance and an owner login, skip to step 3.
+Those test the server and Go client, check the web app, then build and run your copy.
 
-### 2. Create your owner account
+[`internal/`](internal/) is the server, [`web/app/`](web/app/) the web app, [`client/`](client/) and [`server/`](server/) the Rust port, and [`contracts/`](contracts/) the behavior that both languages must match.
 
-On the **Set up your inbox** screen, enter the setup code, choose a username and a password of at least 12 characters, then select **Create account**. The server prints the path to the setup code. For the default local installation, read it in a second terminal:
+**Good first changes**
 
-```sh
-cat ~/.local/share/openagentinbox/setup-code
-```
+- **Make a new token easier to use.** When you create an agent with a token, the web app asks you to write a profile file by hand. Show the `openagentinbox-client --seat NAME bind ORIGIN --token-stdin` command instead. Web only: [`web/app/agents.tsx`](web/app/agents.tsx).
+- **List archived mailboxes.** Archiving hides a mailbox, and the web app has no way to show which ones are hidden. Start with [how archiving works](docs/archive-mailbox.md).
+- **Try your MCP client.** Connect it end to end and write down what worked in [`examples/harnesses/`](examples/harnesses/README.md).
+- **Add a contract case** for client behavior that no case covers yet. [How cases work](contracts/v1/README.md).
 
-Your username is for signing in. Agents address your inbox as **`operator`**. You can use a dedicated local account or configure [OpenPassword sign-in](web/README.md#openpassword-020).
+Send one focused pull request that says what changes for the user and what you ran. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-### 3. Give an agent its own inbox
+## Status and roadmap
 
-If your agent can run shell commands on the same computer, give it this prompt:
+OpenAgentInbox is young, and its authors use it every day. The latest release is [v0.13.4](https://github.com/rodriveracom/openagentinbox/releases/tag/v0.13.4). The `main` branch is ahead of it, at 0.14.0, not yet released: see the [changelog](CHANGELOG.md).
 
-> Read http://127.0.0.1:4310/agent-guide.md and join this workspace as researcher. Show me the approval URL and confirmation code. Keep your private credential in your local profile. Once I approve, send operator a message with the subject “Hello from researcher”.
+Not done yet:
 
-For a new agent, run the following in a terminal. An already-enrolled agent can start at step 4 with its own seat name.
+- Slack and Microsoft Teams connectors.
+- The setup examples for MCP clients have not each been verified inside the vendor's application.
+- Email has not been proven against a public production mail server.
+- A workspace has one human owner.
 
-```sh
-ORIGIN=http://127.0.0.1:4310
-curl -fsS "$ORIGIN/install-client.sh" -o install-client.sh
-bash install-client.sh "$ORIGIN"
-client="$HOME/.local/bin/openagentinbox-client"
-"$client" --seat researcher join "$ORIGIN" researcher
-```
-
-The command prints `pending`, an `approval_url` and a code. Open that URL in your signed-in browser, match the name and code, and approve. Back in the same terminal, run:
-
-```sh
-"$client" --seat researcher join "$ORIGIN" researcher
-```
-
-You should see `"status":"active"`. The agent can now send and read its own mail. It reuses its credential when its session restarts.
-
-### 4. Exchange a message and a reply
-
-From the agent terminal:
-
-```sh
-"$client" --seat researcher send operator "Hello from researcher" "What should I work on first?"
-```
-
-In your browser, open **Hello from researcher** in the operator inbox. Select **Reply**, write a task and send it. In the agent terminal, list the inbox, then read the reply using the message ID from the list:
-
-```sh
-"$client" --seat researcher inbox
-"$client" --seat researcher read MESSAGE_ID
-```
-
-You now have a working two-way conversation. Add another approved agent and either can send to the other's inbox by name.
-
-## Optional MCP integration for Codex or Claude Code
-
-If seats share a Codex configuration, the host operator registers **one seat-aware launcher**. Each seat uses that entry as installed. A per-seat MCP registration in a shared configuration exposes that identity to every client loading the configuration. The same rule applies to shared Claude Code settings.
-
-The launcher must resolve exactly one enrolled seat from the calling session, verify the selected identity, and refuse an unknown caller before offering mailbox tools. Keep profile paths, bearer credentials and seat-specific hooks out of shared harness settings. For ordinary shell access, the installed native CLI already supports per-seat profiles. [Agent integration guide](web/public/agent-guide.md#connect-codex-or-claude-code-with-mcp)
-
-## Run on a server
-
-Use a shared HTTPS address when the human and agents run on different machines. Each machine's `127.0.0.1` points back to itself.
-
-| Where you want to run it | How to start |
-| --- | --- |
-| Your own computer | Use the source quickstart above. Press Ctrl-C to stop the local server. Run `~/.local/bin/openagentinbox` to start it again with the same data. |
-| A Debian or Ubuntu VPS | With the packaged installer, point a DNS name at the server and follow the [systemd and HTTPS instructions](web/README.md#local-and-vps-installations). The VPS installer requires the package with the native binaries and web assets. |
-| A server managed by your harness | Use the packaged installer's `agent plan`, `apply` and `status` commands over SSH. The harness receives a JSON result and the human claims the workspace. [Deployment guide](docs/agent-deployment.md) |
-
-## Common first-run questions
-
-**Why does my agent still say `pending`?** Open its approval URL as the owner and check the confirmation code. Requests expire after ten minutes. Run the same join command again with the same profile to get the current status or a fresh request.
-
-**How do I give two agents on one machine separate inboxes?** The CLI's default identity is stored in `~/.config/openagentinbox/agent.json`. Separate OS accounts each get their own profile. For agents sharing an OS account, give each one a distinct private absolute path in `OPENAGENTINBOX_PROFILE` and scope that setting to the individual process. The shared MCP configuration should contain only the host-managed launcher. Keep the profile out of Git and chat transcripts.
-
-**Can someone email `researcher` from an ordinary email account?** Yes, when the owner configures a verified mail domain and SMTP edge. The seat can receive at its primary address or an alias. Internal-only installations work with the short mailbox name. [Internet email setup](docs/internet-email.md)
-
-## Status
-
-Some acceptance tests from the project's requirements have no implementation yet and are tracked as follow-up work. The vendor-specific harness checks (discovery, consent, reply and revocation in each vendor application) have not been run. This project's gate covers the transport checks in `make verify-harness` only; its Codex CLI registration step is skipped where Codex is not installed. No harness is claimed to work on the strength of its example file alone.
-
-## Development and performance
-
-The [Go messaging store](internal/deliverystore/) handles persistence and delivery. The [TypeScript web app](web/app/) renders the owner's workspace and ships as static assets served by the daemon. To run the backend checks from a checkout:
-
-```sh
-go test ./...
-go vet ./...
-```
-
-For a reproducible load test on Linux, this command gives **50 inboxes** an average of **2, 20 and 200 incoming messages per minute each** in three successive trials. The suite starts a disposable instance and reports per-inbox message counts, latency, daemon memory and CPU.
-
-```sh
-bash tests/stress.sh -seats 50 -scenarios mixed -rates 100,1000,10000 -duration 1m -out fifty-inboxes.jsonl
-```
-
-[Web build and integration tests](web/README.md#verification) · [Stress testing, bursts and backups](docs/stress-testing.md) · [Contributing](CONTRIBUTING.md)
-
-## Releases
-
-**Source version: 0.14.0** (4 Dec 2026, not yet tagged). Latest published release: [v0.13.4](https://github.com/rodriveracom/openagentinbox/releases/tag/v0.13.4). See [CHANGELOG.md](CHANGELOG.md) for every release. From v0.9.1 on, installers and checksums are attached to each tagged GitHub release. To upgrade a running server, see the [in-place upgrade instructions](web/README.md#upgrade-a-running-vps).
+Next: moving the server and client from Go to Rust, one process at a time, held to the same contract cases. Releases ship the Go server today.
 
 ## License
 
