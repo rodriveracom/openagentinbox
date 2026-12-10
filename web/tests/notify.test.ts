@@ -47,8 +47,10 @@ test("busy seat survives listener restart and receives one coalesced wake; hooks
   writeFileSync(profile2,readFileSync(env.OPENAGENTINBOX_PROFILE),{mode:0o600});
   env.OPENAGENTINBOX_PROFILE=profile2;
   assert.equal(notice(["mute"]).status,0);assert.deepEqual(hook(),{});
-  assert.equal(notice(["focus","1s"]).status,0);assert.deepEqual(hook(),{});
-  await sleep(1100);const idle=hook();assert.equal(idle.decision,"block");assert.match(idle.reason,/^3 new: /);
+  // The client keeps the end of a focus period in whole seconds, so "1s" can end almost at once.
+  // Two seconds leave at least one before the hook runs.
+  assert.equal(notice(["focus","2s"]).status,0);assert.deepEqual(hook(),{});
+  await sleep(2100);const idle=hook();assert.equal(idle.decision,"block");assert.match(idle.reason,/^3 new: /);
   assert.deepEqual(hook(),{});
   assert.equal(notice(["digest","5m"]).status,0);await send();assert.deepEqual(hook(),{});
   assert.deepEqual(JSON.parse(notice(["hook"],'{"hook_event_name":"Stop","stop_hook_active":true}').stdout),{});
