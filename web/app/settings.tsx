@@ -7,6 +7,8 @@ export function SettingsPage(){
   const [version,setVersion]=useState("");
   const [attempt,retry]=useState(0);
   const [failed,fail]=useState(false);
+  const [latest,setLatest]=useState("");
+  const [releaseFailed,failRelease]=useState(false);
   useEffect(()=>{
     const root=document.documentElement;
     const sync=()=>setTheme(root.dataset.appearance || "system");
@@ -27,6 +29,16 @@ export function SettingsPage(){
       }).catch(()=>{if(!abort.signal.aborted)fail(true)});
     return ()=>abort.abort();
   },[attempt]);
+  useEffect(()=>{
+    const abort=new AbortController();
+    failRelease(false);setLatest("");
+    fetch("/api/desk/release",{cache:"no-store",signal:abort.signal})
+      .then(async res=>{if(!res.ok)throw Error();const data=await res.json();
+        if(typeof data.latest!=="string" || !data.latest)throw Error();
+        if(!abort.signal.aborted)setLatest(data.latest);
+      }).catch(()=>{if(!abort.signal.aborted)failRelease(true)});
+    return ()=>abort.abort();
+  },[attempt]);
   return <section className="preferences"><h1>Settings</h1>
     <div className="card"><fieldset><legend>Appearance</legend><p>Choose a theme for this browser. System follows your device.</p>
       <div className="theme-choices">{choices.map(([value,label,Icon])=><label key={value}>
@@ -36,7 +48,8 @@ export function SettingsPage(){
     </fieldset></div>
     <div className="card installation"><h2><Server size={18}/>Installation</h2>
       <div><span>Installed server version</span><output aria-live="polite">{version || (failed?"Unavailable":"Checking…")}</output></div>
-      {failed && <button onClick={()=>retry(n=>n+1)}>Check again</button>}
+      <div><span>Latest published release</span><output aria-live="polite">{latest || (releaseFailed?"Unavailable":"Checking…")}</output></div>
+      {(failed || releaseFailed) && <button onClick={()=>retry(n=>n+1)}>Check again</button>}
     </div>
   </section>;
 }

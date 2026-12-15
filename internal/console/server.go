@@ -320,6 +320,7 @@ func (s *server) routes(m *http.ServeMux) {
 	s.mailRoutes(add)
 	s.archiveRoutes(add)
 	add("GET /api/desk/performance", func(_ http.ResponseWriter, _ *http.Request) (any, error) { return s.performance.snapshot(), nil })
+	add("GET /api/desk/release", s.releaseDiscovery)
 	s.enrollRoutes(add)
 }
 func (s *server) issue(w http.ResponseWriter, exp int64, delegation any) error {
