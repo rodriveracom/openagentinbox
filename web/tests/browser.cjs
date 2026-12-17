@@ -32,12 +32,12 @@ async function waitForFixture(url, instance, processError) {
     if (response) {
       if (!response.ok) throw Error("Browser fixture health returned HTTP " + response.status);
       const health = await response.json();
-      if (health.product !== "openagentinbox" || health.instance !== instance || health.setup !== true) {
+      if (health.product !== "openagentinbox" || health.instance !== instance || health.setup !== true || typeof health.version !== "string" || !health.version) {
         throw Error("Browser fixture listener identity or fresh setup state did not match");
       }
       const exitError = processError();
       if (exitError) throw exitError;
-      return;
+      return health.version;
     }
     await delay(100);
   }
@@ -74,7 +74,7 @@ async function waitForFixture(url, instance, processError) {
     });
     closed = new Promise(resolve => proc.once("close", resolve));
     proc.once("error", error => { spawnError = error; });
-    await waitForFixture(url, instance, () => {
+    const fixtureVersion=await waitForFixture(url, instance, () => {
       if (spawnError) return spawnError;
       if (proc.exitCode !== null || proc.signalCode !== null) {
         return Error("Browser fixture daemon exited: " + (proc.exitCode ?? proc.signalCode));
@@ -107,6 +107,67 @@ async function waitForFixture(url, instance, processError) {
       .fill("disposable-test-only");
     await page.getByRole("button", { name: "Create account" }).click();
     await page.getByRole("button", { name: "Add your first agent" }).waitFor();
+    // Discovery can fail independently of the running server; a retry shows
+    // the newly fetched tag without requiring the real GitHub service.
+    let releaseChecks=0;
+    await page.route("**/api/desk/release", route => {
+      releaseChecks++;
+      return releaseChecks===1 ? route.fulfill({status:503,json:{error:"Release check unavailable"}})
+        : route.fulfill({json:{latest:"v1.2.3"}});
+    });
+    await page.getByRole("button",{name:"Settings",exact:true}).click();
+    const installation=page.locator(".installation");
+    const installedRow=installation.locator("div").filter({has:page.getByText("Installed server version",{exact:true})});
+    const releaseRow=installation.locator("div").filter({has:page.getByText("Latest published release",{exact:true})});
+    await releaseRow.getByText("Unavailable",{exact:true}).waitFor();
+    await installedRow.getByText(fixtureVersion,{exact:true}).waitFor();
+    await installation.getByRole("button",{name:"Check again"}).click();
+    await releaseRow.getByText("v1.2.3",{exact:true}).waitFor();
+    if(releaseChecks!==2)throw Error("Release retry did not make exactly one new check");
+    // Exercise the owner action with a fake helper response; no real upgrade is run.
+    let upgradeCalls=0;
+    await page.route("**/api/desk/upgrade", route => {
+      upgradeCalls++;
+      if(route.request().method()!=="POST" || route.request().postDataJSON().version!=="v1.2.3")throw Error("Incorrect upgrade request");
+      return route.fulfill({status:503,json:{error:"Upgrade service unavailable"}});
+    });
+    await installation.getByRole("button",{name:"Upgrade to v1.2.3"}).click();
+    if(upgradeCalls!==0)throw Error("Opening confirmation sent an upgrade request");
+    await installation.getByRole("button",{name:"Cancel"}).click();
+    if(upgradeCalls!==0)throw Error("Cancelling confirmation sent an upgrade request");
+    await installation.getByRole("button",{name:"Upgrade to v1.2.3"}).click();
+    await installation.getByRole("button",{name:"Confirm upgrade"}).click();
+    await installation.getByRole("alert").getByText("The upgrade outcome is unknown. Check the installation before trying again.").waitFor();
+    if(await installation.getByRole("button",{name:"Upgrade to v1.2.3"}).count())throw Error("Ambiguous HTTP response allowed another request");
+    if(upgradeCalls!==1)throw Error("Upgrade did not issue exactly one request");
+    await page.unroute("**/api/desk/upgrade");
+    await page.getByRole("button",{name:"Agents",exact:true}).click();
+    await page.getByRole("button",{name:"Settings",exact:true}).click();
+    await installation.getByRole("button",{name:"Upgrade to v1.2.3"}).waitFor();
+    await page.route("**/api/desk/upgrade", route => route.fulfill({json:{state:"accepted"}}));
+    await installation.getByRole("button",{name:"Upgrade to v1.2.3"}).click();
+    await installation.getByRole("button",{name:"Confirm upgrade"}).click();
+    await installation.getByRole("alert").getByText("The upgrade outcome is unknown. Check the installation before trying again.").waitFor();
+    if(await installation.getByRole("button",{name:"Upgrade to v1.2.3"}).count())throw Error("Malformed success allowed another request");
+    await page.unroute("**/api/desk/upgrade");
+    await page.getByRole("button",{name:"Agents",exact:true}).click();
+    await page.getByRole("button",{name:"Settings",exact:true}).click();
+    await installation.getByRole("button",{name:"Upgrade to v1.2.3"}).waitFor();
+    await page.route("**/api/desk/upgrade", route => route.abort());
+    await installation.getByRole("button",{name:"Upgrade to v1.2.3"}).click();
+    await installation.getByRole("button",{name:"Confirm upgrade"}).click();
+    await installation.getByRole("alert").getByText("The upgrade outcome is unknown. Check the installation before trying again.").waitFor();
+    if(await installation.getByRole("button",{name:"Upgrade to v1.2.3"}).count())throw Error("Disconnected request allowed another request");
+    await page.unroute("**/api/desk/upgrade");
+    await page.getByRole("button",{name:"Agents",exact:true}).click();
+    await page.getByRole("button",{name:"Settings",exact:true}).click();
+    await installation.getByRole("button",{name:"Upgrade to v1.2.3"}).waitFor();
+    await page.route("**/api/desk/upgrade", route => route.fulfill({json:{state:"accepted",attempt:"fixture-attempt"}}));
+    await installation.getByRole("button",{name:"Upgrade to v1.2.3"}).click();
+    await installation.getByRole("button",{name:"Confirm upgrade"}).click();
+    await installation.getByRole("status").getByText("Upgrade accepted. The service may briefly disconnect.").waitFor();
+    await page.unroute("**/api/desk/upgrade");
+    await page.unroute("**/api/desk/release");
     await page.getByRole("button",{name:"Agents",exact:true}).click();
     // Agents is three pages: the list, adding, and settings.
     const agentsTab=name=>page.getByRole("navigation",{name:"Agent pages"}).getByRole("link",{name}).click();
