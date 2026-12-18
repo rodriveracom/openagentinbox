@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // What the end of a pane says about whether it can take a line now.
@@ -61,7 +62,12 @@ func (t tmuxServer) run(ctx context.Context, args ...string) (string, error) {
 
 // paneLine is one line of a screen: its text, and the same text without whatever
 // is drawn faint, which is how harnesses draw a suggestion at an empty prompt.
-type paneLine struct{ text, solid string }
+type paneLine struct {
+	text, solid string
+	// row is the line's place in the pane, counted from the top as tmux counts
+	// the cursor's row.
+	row int
+}
 
 func readLine(captured string) paneLine {
 	var text, solid strings.Builder
@@ -94,7 +100,7 @@ func readLine(captured string) paneLine {
 		}
 	}
 	add(captured[at:])
-	return paneLine{text.String(), solid.String()}
+	return paneLine{text: text.String(), solid: solid.String()}
 }
 
 // screen is the lower part of a pane, blank lines included, without those below
@@ -105,8 +111,10 @@ func (t tmuxServer) screen(ctx context.Context, pane string) ([]paneLine, error)
 		return nil, e
 	}
 	var lines []paneLine
-	for _, captured := range strings.Split(out, "\n") {
-		lines = append(lines, readLine(captured))
+	for row, captured := range strings.Split(out, "\n") {
+		line := readLine(captured)
+		line.row = row
+		lines = append(lines, line)
 	}
 	for len(lines) > 0 && lines[len(lines)-1].blank() {
 		lines = lines[:len(lines)-1]
@@ -250,6 +258,110 @@ func refused(lines []paneLine) (string, string) {
 	return "", ""
 }
 
+// geometry is where the cursor is and how wide the pane is, in columns.
+type geometry struct{ cursorX, cursorY, width int }
+
+// cursor asks tmux for the cursor column and the pane width. ok is false when
+// tmux did not answer in a form that can be trusted.
+func (t tmuxServer) cursor(ctx context.Context, pane string) (g geometry, ok bool) {
+	out, e := t.run(ctx, "display-message", "-p", "-t", pane, "#{cursor_x} #{cursor_y} #{pane_width}")
+	if e != nil {
+		return g, false
+	}
+	f := strings.Fields(out)
+	if len(f) != 3 {
+		return g, false
+	}
+	x, e1 := strconv.Atoi(f[0])
+	y, e2 := strconv.Atoi(f[1])
+	w, e3 := strconv.Atoi(f[2])
+	if e1 != nil || e2 != nil || e3 != nil || x < 0 || y < 0 || w < 1 {
+		return g, false
+	}
+	return geometry{x, y, w}, true
+}
+
+func columns(s string) int { return utf8.RuneCountInString(s) }
+
+// onlyNotice says whether the box holds this notice and not one character more
+// or less. Capture trims the end of every row, so the whitespace a person adds
+// at the end of the notice shows only as the cursor sitting past the last
+// character: a box whose cursor is anywhere else is not ours to erase. A row
+// break is trusted only where the row is as wide as the pane lets it be.
+func onlyNotice(lines []paneLine, notice string, g geometry) bool {
+	rows, ok := editor(lines)
+	if !ok {
+		return false
+	}
+	rest := notice
+	for i, row := range rows {
+		text := row.solid
+		if i == 0 {
+			m := paneInput.FindStringSubmatch(text)
+			if m == nil {
+				return false
+			}
+			text = m[1]
+		} else {
+			// The indent of a continuation row is the harness's own.
+			text = strings.TrimLeft(text, " ")
+		}
+		last := i == len(rows)-1
+		part := strings.TrimRightFunc(text, unicode.IsSpace)
+		if part == "" || !strings.HasPrefix(rest, part) {
+			return false
+		}
+		rest = rest[len(part):]
+		if last {
+			// The notice ends here, and the cursor sits right after it.
+			full := strings.TrimRightFunc(row.text, unicode.IsSpace)
+			// The cursor is on this row, the last one of the box, not just in the
+			// same column of an earlier row.
+			return rest == "" && g.cursorY == row.row && g.cursorX == columns(full)
+		}
+		// A break inside the notice swallows at most one space, and only where
+		// the next word or character no longer fit on this row.
+		width := columns(strings.TrimRightFunc(row.text, unicode.IsSpace))
+		next := rest
+		if strings.HasPrefix(rest, " ") {
+			next = rest[1:]
+			rest = next
+			if first, _, _ := strings.Cut(next, " "); width+1+columns(first) <= g.width {
+				return false
+			}
+		} else if width < g.width {
+			return false
+		}
+		if rest == "" {
+			return false
+		}
+	}
+	return false
+}
+
+// erase takes back a notice that this wake typed and could not submit. It presses no key unless the box holds exactly that notice. It reports
+// whether the notice may still be there. A person typing between the look and
+// the keys can lose as many characters as are erased: tmux cannot do both at once.
+func (t tmuxServer) erase(ctx context.Context, pane, notice string) (left bool) {
+	lines, e := t.screen(ctx, pane)
+	if e != nil {
+		return true
+	}
+	// Keys typed at a question or a login screen could answer it.
+	g, known := t.cursor(ctx, pane)
+	if reason, _ := refused(lines); reason == "blocked" || !known || !onlyNotice(lines, notice, g) {
+		return input(lines, notice) == ourNotice
+	}
+	count := strconv.Itoa(utf8.RuneCountInString(notice))
+	// Backspaces rather than C-u, which leaves all but one row of a wrapped line.
+	if _, e = t.run(ctx, "send-keys", "-t", pane, "-N", count, "BSpace"); e != nil {
+		return true
+	}
+	pause(ctx, typePause)
+	lines, e = t.screen(ctx, pane)
+	return e != nil || input(lines, notice) != empty
+}
+
 // wake types the notice and presses Enter, looking at the screen again before
 // every key. A notice still waiting in the input is only ever sent with Enter,
 // never retyped. The returned detail is a fixed marker, never screen content.
@@ -268,6 +380,14 @@ func (t tmuxServer) wake(ctx context.Context, session, notice string) (detail st
 		return marker, wakeRefusal{reason}
 	}
 	line := noticePrefix + strings.Join(strings.Fields(notice), " ")
+	// However a wake that typed fails, cancelled or not, its notice is not left
+	// waiting in the input. One that was there before may be someone else's.
+	typed := false
+	defer func() {
+		if outcome != nil && typed && t.erase(context.WithoutCancel(ctx), pane, line) {
+			detail += ", notice left at the prompt"
+		}
+	}()
 	switch input(lines, line) {
 	case noPrompt:
 		return "no input box recognized", wakeRefusal{"busy"}
@@ -276,6 +396,7 @@ func (t tmuxServer) wake(ctx context.Context, session, notice string) (detail st
 	case ourNotice:
 		detail = "an earlier notice was waiting in the input"
 	case empty:
+		typed = true
 		if _, e = t.run(ctx, "send-keys", "-t", pane, "-l", "--", line); e != nil {
 			return "typing failed", e
 		}

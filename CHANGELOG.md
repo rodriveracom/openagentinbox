@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- A tmux wake that types its mail notice and cannot submit it now erases what it typed, provided the input box holds that notice and nothing else. Anything a person added is left alone, and no key is pressed at a login or approval screen.
+
 ## [0.14.0] - 2026-12-08
 
 ### Changed
