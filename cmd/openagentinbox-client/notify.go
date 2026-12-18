@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const notifyHelp = "notify status | start-now | available | focus DURATION | mute | digest DURATION | hook | hooks-config | run -- HARNESS ARGS... | listen codex|claude SESSION_UUID | listen -- WAKE_COMMAND ARGS... | serve [status | install [LABEL] | refresh | uninstall [LABEL]] | supervise [status] CONFIG"
+const notifyHelp = "notify status | start-now | available | focus DURATION | mute | digest DURATION | hook | hooks-config | hooks-install [--dry-run] | hooks-check | run -- HARNESS ARGS... | listen codex|claude SESSION_UUID | listen -- WAKE_COMMAND ARGS... | serve [status | install [LABEL] | refresh | uninstall [LABEL]] | supervise [status] CONFIG"
 
 type noticeState struct {
 	Mode      string `json:"mode"`
@@ -486,8 +486,37 @@ func notifications(ctx context.Context, path string, p profile, a []string) erro
 			return errors.New(notifyHelp)
 		}
 		cmd := "OPENAGENTINBOX_PROFILE=" + shellQuote(path) + " " + shellQuote(exe) + " notify hook"
-		group := []any{map[string]any{"hooks": []any{map[string]any{"type": "command", "command": cmd, "timeout": 5}}}}
+		group := []any{hookGroup(cmd)}
 		return json.NewEncoder(os.Stdout).Encode(map[string]any{"hooks": map[string]any{"SessionStart": group, "Stop": group}})
+	case "hooks-install", "hooks-check":
+		dryRun := len(a) == 2 && a[0] == "hooks-install" && a[1] == "--dry-run"
+		if len(a) != 1 && !dryRun {
+			return errors.New(notifyHelp)
+		}
+		exe, e := os.Executable()
+		if e != nil {
+			return e
+		}
+		file, e := claudeSettings()
+		if e != nil {
+			return e
+		}
+		cmd := "OPENAGENTINBOX_PROFILE=" + shellQuote(path) + " " + shellQuote(exe) + " notify hook"
+		if a[0] == "hooks-install" {
+			result, e := hooksInstall(file, path, cmd, dryRun)
+			if e != nil {
+				return e
+			}
+			return json.NewEncoder(os.Stdout).Encode(result)
+		}
+		problems, e := hooksCheck(file, path, cmd)
+		if e != nil {
+			return e
+		}
+		if len(problems) > 0 {
+			return errors.New(file + ": " + strings.Join(problems, "; "))
+		}
+		return json.NewEncoder(os.Stdout).Encode(map[string]any{"file": file, "ok": true})
 	case "hook":
 		if len(a) != 1 {
 			return errors.New(notifyHelp)

@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- `openagentinbox-client notify hooks-install [--dry-run]` puts this profile's mail hook into the Claude Code user settings, once at SessionStart and once at Stop, and `notify hooks-check` says when it is missing, repeated or runs another client path. Other settings and hooks are kept (keys may be reordered), the file as it was is backed up, and a file holding another profile's hook is refused. Go client only.
+
 ## [0.14.0] - 2026-12-08
 
 ### Changed
