@@ -1,0 +1,417 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "oai-export-message-v1",
+  "title": "OAI structured message, v1 (sender view); author_seat and created_at belong to the export view only",
+  "oneOf": [
+    {
+      "title": "sow",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "schema_version",
+        "record_ref",
+        "repo",
+        "path",
+        "body",
+        "revision",
+        "status"
+      ],
+      "properties": {
+        "kind": {
+          "const": "sow"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "record_ref": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._:-]{0,127}$",
+          "description": "for sow: sow id and revision, e.g. sow-03:r20; with the sender, the idempotency key"
+        },
+        "repo": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z0-9-]+/[A-Za-z0-9._-]+$"
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 240,
+          "pattern": "^(?!/)(?!.*(\\.\\.|\\\\|\\x00))[A-Za-z0-9._/-]+$",
+          "description": "repo-relative"
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 262144,
+          "description": "cap is the daemon's message bound; confirm"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "must exceed the last accepted revision for the same record_ref"
+        },
+        "status": {
+          "enum": [
+            "OPEN",
+            "SHIPPED",
+            "HELD",
+            "CLOSED"
+          ]
+        }
+      },
+      "description": "Carries ONE revision of a SOW, not the whole file (a SOW can exceed the 262144-byte structured body cap and the daemon's 1 MiB bound). record_ref is the sow id plus the revision; revision must increase for the same sow id; the sync service appends the revision to the SOW file."
+    },
+    {
+      "title": "ruling",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "schema_version",
+        "record_ref",
+        "repo",
+        "path",
+        "body",
+        "decided_by"
+      ],
+      "properties": {
+        "kind": {
+          "const": "ruling"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "record_ref": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._:-]{0,127}$",
+          "description": "with the sender, the idempotency key"
+        },
+        "repo": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z0-9-]+/[A-Za-z0-9._-]+$"
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 240,
+          "pattern": "^(?!/)(?!.*(\\.\\.|\\\\|\\x00))[A-Za-z0-9._/-]+$",
+          "description": "repo-relative"
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 262144,
+          "description": "cap is the daemon's message bound; confirm"
+        },
+        "decided_by": {
+          "type": "string"
+        },
+        "supersedes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "title": "design",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "schema_version",
+        "record_ref",
+        "repo",
+        "path",
+        "body",
+        "design_status"
+      ],
+      "properties": {
+        "kind": {
+          "const": "design"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "record_ref": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._:-]{0,127}$",
+          "description": "with the sender, the idempotency key"
+        },
+        "repo": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z0-9-]+/[A-Za-z0-9._-]+$"
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 240,
+          "pattern": "^(?!/)(?!.*(\\.\\.|\\\\|\\x00))[A-Za-z0-9._/-]+$",
+          "description": "repo-relative"
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 262144,
+          "description": "cap is the daemon's message bound; confirm"
+        },
+        "design_status": {
+          "enum": [
+            "DRAFT",
+            "PROPOSED",
+            "APPROVED",
+            "REJECTED"
+          ]
+        }
+      }
+    },
+    {
+      "title": "review-final",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "schema_version",
+        "record_ref",
+        "repo",
+        "path",
+        "body",
+        "pr",
+        "head",
+        "tree",
+        "verdict",
+        "high",
+        "medium",
+        "low",
+        "reviewer_seat",
+        "vendor",
+        "receipt_sha256"
+      ],
+      "properties": {
+        "kind": {
+          "const": "review-final"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "record_ref": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._:-]{0,127}$",
+          "description": "with the sender, the idempotency key"
+        },
+        "repo": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z0-9-]+/[A-Za-z0-9._-]+$"
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 240,
+          "pattern": "^(?!/)(?!.*(\\.\\.|\\\\|\\x00))[A-Za-z0-9._/-]+$",
+          "description": "repo-relative"
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 262144,
+          "description": "cap is the daemon's message bound; confirm"
+        },
+        "pr": {
+          "type": "integer"
+        },
+        "head": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "tree": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "verdict": {
+          "enum": [
+            "APPROVE",
+            "CHANGES",
+            "REFUSE"
+          ]
+        },
+        "high": {
+          "type": "integer"
+        },
+        "medium": {
+          "type": "integer"
+        },
+        "low": {
+          "type": "integer"
+        },
+        "reviewer_seat": {
+          "type": "string"
+        },
+        "vendor": {
+          "type": "string"
+        },
+        "receipt_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    {
+      "title": "status",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "schema_version",
+        "record_ref",
+        "repo",
+        "path",
+        "body",
+        "state"
+      ],
+      "properties": {
+        "kind": {
+          "const": "status"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "record_ref": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._:-]{0,127}$",
+          "description": "with the sender, the idempotency key"
+        },
+        "repo": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z0-9-]+/[A-Za-z0-9._-]+$"
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 240,
+          "pattern": "^(?!/)(?!.*(\\.\\.|\\\\|\\x00))[A-Za-z0-9._/-]+$",
+          "description": "repo-relative"
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 262144,
+          "description": "cap is the daemon's message bound; confirm"
+        },
+        "state": {
+          "enum": [
+            "ACTIVE",
+            "IDLE",
+            "HELD",
+            "WAITING"
+          ]
+        },
+        "open_prs": {
+          "type": "array"
+        },
+        "bottleneck": {
+          "type": "string"
+        }
+      }
+    },
+    {
+      "title": "receipt",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "schema_version",
+        "record_ref",
+        "repo",
+        "path",
+        "body",
+        "schema",
+        "repo_id",
+        "pr",
+        "head",
+        "tree",
+        "base_sha",
+        "result",
+        "host",
+        "finished_at",
+        "logs"
+      ],
+      "properties": {
+        "kind": {
+          "const": "receipt"
+        },
+        "schema_version": {
+          "const": 1
+        },
+        "record_ref": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._:-]{0,127}$",
+          "description": "with the sender, the idempotency key"
+        },
+        "repo": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[a-z0-9-]+/[A-Za-z0-9._-]+$"
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 240,
+          "pattern": "^(?!/)(?!.*(\\.\\.|\\\\|\\x00))[A-Za-z0-9._/-]+$",
+          "description": "repo-relative"
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 262144,
+          "description": "cap is the daemon's message bound; confirm"
+        },
+        "schema": {
+          "const": "zeocouncil.gate-receipt/v1"
+        },
+        "repo_id": {
+          "type": "integer"
+        },
+        "pr": {
+          "type": "integer"
+        },
+        "head": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "tree": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "base_sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "result": {
+          "const": "PASS"
+        },
+        "host": {
+          "type": "string"
+        },
+        "finished_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "logs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "sha256"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "$comment": "Daemon fills from, created_at and body_sha256 and refuses a mismatch. (author_seat, record_ref) is the idempotency key. The sync service re-validates repo and path itself. Body cap 262144 bytes for all six structured kinds (stricter than the daemon's 1 MiB). Token for ledger-export: issued once at enrolment, 0600 under the exporter host ZEO_ROOT, used only by the sync service on the read-only export route.",
+  "x-recipients": {
+    "sow": "ledger-export",
+    "ruling": "ledger-export",
+    "design": "ledger-export",
+    "review-final": "ledger-export",
+    "status": "ledger-export",
+    "receipt": "ledger-export",
+    "note": "any seat, per-seat size cap"
+  }
+}
