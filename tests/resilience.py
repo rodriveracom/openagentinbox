@@ -144,6 +144,33 @@ try:
  cmd('reindex-events')
  start()
  until(lambda:len(api(b,'agent/events')['events'])>=4)
+ pending="select count(*) from projection where offset is null"
+ acked="select seq,offset from projection where seat='beta' order by seq"
+ until(lambda:fetch(pending)==[(0,)])
+ before=fetch(acked)
+ stop()
+ # Lose the acknowledgements but keep the log: replay must find each record, not append it again.
+ fetch("update projection set offset=null where seat='beta'")
+ start()
+ until(lambda:fetch(pending)==[(0,)])
+ assert fetch(acked)==before,(before,fetch(acked))
+ print('PASS lost acknowledgements reuse the published records')
+ stop()
+ # The fence keeps the projector away so that one event stays pending mid-stream.
+ held=before[2][0]
+ fetch("insert into projection_fences values('beta',?,'test hold',0)",(held,))
+ fetch("update projection set offset=null where seq=?",(held,))
+ start()
+ page=api(b,'agent/events')
+ assert [e['seq'] for e in page['events']]==[x[0] for x in before[:2]] and page['cursor']==before[1][0],page
+ page=api(b,'agent/events?after='+str(page['cursor']))
+ assert not page['events'] and page['cursor']==before[1][0],page
+ stop()
+ fetch("delete from projection_fences where seat='beta'")
+ start()
+ until(lambda:fetch(pending)==[(0,)])
+ assert fetch(acked)==before
+ print('PASS reads stop at a pending offset without advancing the cursor')
  cmd('snapshot',home/'snapshot')
  stop()
  root=home/'db/blobs'

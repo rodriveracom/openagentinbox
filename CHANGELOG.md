@@ -2,6 +2,8 @@
 
 ## 0.17.0-alpha.13 (source candidate)
 
+- Test offline Telegram decoding at its page, offset, size, number and nesting limits, and after a bad frame.
+- Test that replay after lost projection acknowledgements reuses published records, and that event reads stop at a pending offset.
 - Give the tmux seat test its own socket and end its server when the test fails.
 - Fix an in-place upgrade from 0.16.0 refusing every signed request. 0.16.0 has a table named `seats`, so the new view of that name was never created. The view is now `mail_seats`, and the migration rehearsal checks views and signs in on the upgraded copy.
 - Stream the bounded merge on older SQLite builds and verify first-page work in Python and Rust.

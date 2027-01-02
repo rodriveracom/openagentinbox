@@ -83,3 +83,61 @@ pub fn run() -> io::Result<()> {
         output.flush()?;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{handle, run, MAX_FRAME_BYTES};
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    #[test]
+    fn a_bad_frame_does_not_poison_the_next() {
+        for bad in [&b"{\n"[..], b"\xff\n", b"{\"op\":\"nope\"}\n"] {
+            assert_eq!(handle(bad).error, Some("invalid"));
+            assert!(handle(b"{\"op\":\"close\"}\n").ok);
+        }
+    }
+
+    /// `run` owns stdin, so this test starts itself again as the decoder.
+    #[test]
+    fn an_oversized_frame_is_skipped_whole() {
+        const CHILD: &str = "OAI_TELEGRAM_FRAME_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            run().expect("decoder");
+            return;
+        }
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "frames::tests::an_oversized_frame_is_skipped_whole",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        let writer = std::thread::spawn(move || {
+            // The tail is a valid request. It must be dropped with its frame.
+            input.write_all(&vec![b' '; MAX_FRAME_BYTES + 1])?;
+            input.write_all(b"{\"op\":\"close\"}\n{\"op\":\"close\"}\n")
+        });
+        let output = child.wait_with_output().unwrap();
+        writer.join().unwrap().unwrap();
+        assert!(output.status.success());
+        let text = String::from_utf8(output.stdout).unwrap();
+        // The harness prints its own lines, one of them ahead of the first reply.
+        let replies: Vec<&str> = text
+            .lines()
+            .filter_map(|line| line.find("{\"ok\"").map(|at| &line[at..]))
+            .collect();
+        assert_eq!(
+            replies,
+            [
+                r#"{"ok":false,"error":"frame_too_large"}"#,
+                r#"{"ok":true}"#
+            ]
+        );
+    }
+}
